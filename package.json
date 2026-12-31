@@ -43,7 +43,8 @@
   "overrides": {
     "undici": "^7.29.0",
     "workbox-build": {
-      "glob": "^14.0.9"
-    }
+      "glob": "^15.0.5"
+    },
+    "ws": "^8.23.2"
   }
 }
