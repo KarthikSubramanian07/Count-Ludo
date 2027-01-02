@@ -98,3 +98,17 @@ describe('pausing', () => {
     expect(roll().disabled).toBe(true);
   });
 });
+
+describe('starting another game', () => {
+  it('draws only the tokens of the seats in play', () => {
+    click('4 players');
+    click('Start game');
+    expect(document.querySelectorAll('.token')).toHaveLength(16);
+
+    click('Back to menu');
+    click('2 players');
+    click('Start game');
+    expect(document.querySelectorAll('.token')).toHaveLength(8);
+    expect(document.querySelectorAll('.token-blue')).toHaveLength(0);
+  });
+});
