@@ -209,4 +209,16 @@ describe('the setup screen', () => {
     click('Start game');
     expect(shown).toEqual(loadSave()!.state.players.map((p) => p.name));
   });
+
+  it('shows the link when the browser refuses the clipboard', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+    });
+    click('\u{1F517} Share with friends');
+    await wait(0);
+    vi.unstubAllGlobals();
+    expect(document.querySelector('.share-note')!.textContent).toBe(
+      window.location.href
+    );
+  });
 });
