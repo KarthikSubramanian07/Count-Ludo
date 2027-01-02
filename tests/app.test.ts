@@ -112,3 +112,30 @@ describe('starting another game', () => {
     expect(document.querySelectorAll('.token-blue')).toHaveLength(0);
   });
 });
+
+describe('leaving while something is moving', () => {
+  it('keeps a half-finished roll out of the next game', async () => {
+    click('4 players');
+    click('Start game');
+    click('Roll');
+    click('Back to menu');
+    click('2 players');
+    click('Start game');
+    await wait(ROLL_MS);
+    expect(loadSave()!.state.players).toHaveLength(2);
+    expect(logRows()).toBe(0);
+  });
+
+  it('keeps a half-finished move from redrawing the next game early', async () => {
+    faces = [6];
+    click('Start game');
+    click('Roll');
+    await wait(ROLL_MS);
+    document.querySelector<HTMLButtonElement>('.move-picker-btn')!.click();
+    click('Back to menu');
+    click('Start game');
+    click('Roll');
+    await wait(MOVE_MS);
+    expect(roll().hidden).toBe(false);
+  });
+});

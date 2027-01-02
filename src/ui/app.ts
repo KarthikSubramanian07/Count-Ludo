@@ -440,10 +440,12 @@ export class App {
     this.clearMovePicker();
 
     const player = game.current;
+    const gen = this.generation;
     const result = game.roll();
+    writeSave(game.state);
     this.sound.play('roll');
     await this.die.animateRoll(result.die);
-    writeSave(game.state);
+    if (gen !== this.generation) return;
     this.announce(`${player.name} rolled ${result.die}.`);
 
     if (result.outcome === 'awaiting-move') {
@@ -526,7 +528,9 @@ export class App {
     // gameover snapshot that later double-counts stats on resume.
     if (result.gameOver) clearSave();
     else writeSave(game.state);
+    const gen = this.generation;
     await delay(MOVE_ANIM_MS);
+    if (gen !== this.generation) return;
 
     if (result.gameOver) return this.finish();
     this.busy = false;
