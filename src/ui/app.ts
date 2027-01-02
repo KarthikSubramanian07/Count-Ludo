@@ -40,6 +40,8 @@ interface RollLogEntry {
 
 const MOVE_ANIM_MS = 340;
 const BOT_THINK_MS = 480;
+/** How long a roll that cannot be played stays visible. */
+const PASS_HOLD_MS = 600;
 
 export class App {
   private readonly root: HTMLElement;
@@ -58,6 +60,9 @@ export class App {
   // acting, so a timer left over from a previous game can never fire against
   // the game that replaced it.
   private generation = 0;
+  /** The bot's next step: its chosen token, or null when it has to roll. */
+  private botMove: Token | null = null;
+  private botTimer = 0;
 
   // Live references on the game screen, updated in place.
   private turnLabel!: HTMLElement;
@@ -116,6 +121,7 @@ export class App {
 
   private startGame(setup: SetupState): void {
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.prefs = { ...this.prefs, blocking: setup.blocking };
@@ -153,6 +159,7 @@ export class App {
       return this.showHome();
     }
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.game = LudoGame.fromState(saved.state);
@@ -365,9 +372,10 @@ export class App {
     this.pauseBtn.textContent = this.paused ? 'Resume' : 'Pause';
     this.pauseBtn.setAttribute('aria-pressed', this.paused ? 'true' : 'false');
     this.announce(this.paused ? 'Game paused.' : 'Game resumed.');
-    if (!this.paused && this.game && !this.game.current.isHuman && !this.busy) {
-      this.after(BOT_THINK_MS, () => void this.doRoll());
-    }
+    this.updateTurnLabel();
+    this.rollBtn.disabled =
+      this.paused || this.busy || this.game?.state.phase !== 'rolling';
+    if (!this.busy || this.botMove) this.scheduleBot();
   }
 
   private confirmLeave(): void {
@@ -375,6 +383,7 @@ export class App {
     // the generation and clear `busy` so a bot timer scheduled by the game
     // we're leaving can never act on whatever we do next.
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.game = null;
@@ -401,12 +410,33 @@ export class App {
     const human = player.isHuman;
     this.renderBoard(human ? game.moves : [], human);
     this.updatePanel();
-    this.rollBtn.disabled = !human;
+    this.rollBtn.disabled = !human || this.paused;
     this.rollBtn.hidden = !human;
+    this.restoreFocus();
+    this.scheduleBot();
+  }
 
-    if (!human && !this.paused) {
-      this.after(BOT_THINK_MS, () => void this.doRoll());
-    }
+  /**
+   * Hiding Roll on a bot's turn drops keyboard focus to the page, so hand it
+   * back. Only once play has started, and only if nothing else took it.
+   */
+  private restoreFocus(): void {
+    if (this.rollLog.length === 0 || this.rollBtn.hidden) return;
+    if (document.activeElement !== document.body) return;
+    if (this.fairnessPanel.hidden) this.rollBtn.focus({ preventScroll: true });
+  }
+
+  /** (Re)arm the bot's next step. One timer only; a paused game arms none. */
+  private scheduleBot(): void {
+    window.clearTimeout(this.botTimer);
+    if (this.paused || !this.game || this.game.current.isHuman) return;
+    const gen = this.generation;
+    this.botTimer = window.setTimeout(() => {
+      if (gen !== this.generation) return;
+      const token = this.botMove;
+      this.botMove = null;
+      void (token ? this.doMove(token) : this.doRoll());
+    }, BOT_THINK_MS);
   }
 
   private onRollClick(): void {
@@ -423,10 +453,12 @@ export class App {
     this.clearMovePicker();
 
     const player = game.current;
+    const gen = this.generation;
     const result = game.roll();
+    writeSave(game.state);
     this.sound.play('roll');
     await this.die.animateRoll(result.die);
-    writeSave(game.state);
+    if (gen !== this.generation) return;
     this.announce(`${player.name} rolled ${result.die}.`);
 
     if (result.outcome === 'awaiting-move') {
@@ -441,9 +473,8 @@ export class App {
         }
       } else {
         const move = chooseMove(game.state, result.moves, player.difficulty);
-        this.after(BOT_THINK_MS, () => {
-          if (!this.paused) void this.doMove(move.token);
-        });
+        this.botMove = move.token;
+        this.scheduleBot();
       }
       return;
     }
@@ -457,6 +488,8 @@ export class App {
         ? `${cap(player.color)} rolled a third six and forfeits the turn.`
         : `${cap(player.color)} has no legal move.`
     );
+    await delay(PASS_HOLD_MS);
+    if (gen !== this.generation) return;
     this.busy = false;
     this.beginTurn();
   }
@@ -510,7 +543,9 @@ export class App {
     // gameover snapshot that later double-counts stats on resume.
     if (result.gameOver) clearSave();
     else writeSave(game.state);
+    const gen = this.generation;
     await delay(MOVE_ANIM_MS);
+    if (gen !== this.generation) return;
 
     if (result.gameOver) return this.finish();
     this.busy = false;
@@ -535,8 +570,14 @@ export class App {
   }
 
   private updatePanel(): void {
+    if (!this.game) return;
+    this.die.show(this.game.state.die);
+    this.announce(this.updateTurnLabel());
+  }
+
+  private updateTurnLabel(): string {
     const game = this.game;
-    if (!game) return;
+    if (!game) return '';
     const player = game.current;
     const turnText = player.isHuman
       ? player.name === 'You'
@@ -554,8 +595,7 @@ export class App {
       }),
       h('span', {}, `${turnText} · ${cap(player.color)}`)
     );
-    this.die.show(game.state.die);
-    this.announce(turnText);
+    return turnText;
   }
 
   private flash(text: string): void {

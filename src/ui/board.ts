@@ -1,4 +1,4 @@
-// Renders the board as one crisp, scalable SVG and keeps the 16 tokens in sync
+// Renders the board as one crisp, scalable SVG and keeps the tokens in sync
 // with engine state. The static board (cells, yards, center) is drawn once; the
 // tokens live in their own layer and are moved by updating a CSS transform, so
 // the browser tweens them between cells for free.
@@ -6,7 +6,7 @@
 import type { Color, GameState, Move, Token } from '../engine/types.ts';
 import { COLORS } from '../engine/types.ts';
 import { START_CELL, SAFE_CELLS } from '../engine/board.ts';
-import { s, clear } from './dom.ts';
+import { s, cap } from './dom.ts';
 import {
   TRACK_COORDS,
   HOME_COLUMN_COORDS,
@@ -184,6 +184,14 @@ export class BoardView {
       group.push(t);
     }
 
+    // The view outlives a game: drop tokens of seats the new one doesn't have.
+    const live = new Set(allTokens.map(keyOf));
+    for (const [key, el] of this.tokenEls) {
+      if (live.has(key)) continue;
+      el.remove();
+      this.tokenEls.delete(key);
+    }
+
     for (const t of allTokens) {
       const key = keyOf(t);
       const g = this.ensureToken(key, t.color);
@@ -236,11 +244,6 @@ export class BoardView {
     }
     return g;
   }
-
-  destroy(): void {
-    clear(this.el);
-    this.tokenEls.clear();
-  }
 }
 
 function keyOf(token: Token): string {
@@ -248,7 +251,7 @@ function keyOf(token: Token): string {
 }
 
 function tokenLabel(token: Token, move: Move | undefined): string {
-  const name = `${capColor(token.color)} token ${token.index + 1}`;
+  const name = `${cap(token.color)} token ${token.index + 1}`;
   if (!move) {
     if (token.state === 'base') return `${name}, in base`;
     if (token.state === 'home') return `${name}, home`;
@@ -258,13 +261,9 @@ function tokenLabel(token: Token, move: Move | undefined): string {
   if (move.finishes) return `Move ${name} home`;
   const capture =
     move.captures.length > 0
-      ? `, capturing ${move.captures.map(capColor).join(' and ')}`
+      ? `, capturing ${move.captures.map(cap).join(' and ')}`
       : '';
   return `Move ${name}${capture}`;
-}
-
-function capColor(color: Color): string {
-  return color.charAt(0).toUpperCase() + color.slice(1);
 }
 
 /** Small radial fan so N tokens on one cell stay individually visible. */

@@ -33,8 +33,12 @@ export async function shareGame(): Promise<ShareResult> {
   }
 
   if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(url);
-    return { outcome: 'copied' };
+    try {
+      await navigator.clipboard.writeText(url);
+      return { outcome: 'copied' };
+    } catch {
+      // Permission denied: the caller shows the link to copy by hand.
+    }
   }
 
   return { outcome: 'unsupported' };

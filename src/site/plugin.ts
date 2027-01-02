@@ -35,7 +35,7 @@ function themeCss(): string {
   }).join('\n\n');
 }
 
-/** Applies the player's saved theme before first paint on the static pages. */
+/** Applies the player's saved theme before first paint. */
 function themeJs(): string {
   return `try{var t=JSON.parse(localStorage.getItem(${JSON.stringify(KEYS.prefs)})||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}\n`;
 }
@@ -98,14 +98,14 @@ export function siteFiles(publicFiles: string[] = []): Record<string, string> {
 
 /**
  * The app writes its theme variables at boot. Until then (and forever, for
- * visitors and crawlers without JavaScript) the default Daylight palette is
- * inlined so the static first paint is styled, not browser defaults.
+ * visitors and crawlers without JavaScript) the palettes are inlined so the
+ * static first paint is styled, and /theme.js picks the saved one.
  */
-function defaultThemeStyle(): string {
-  const vars = Object.entries(THEMES[0]!.vars)
-    .map(([k, v]) => `${k}: ${v};`)
-    .join(' ');
-  return `<style>:root { ${vars} }</style>`;
+function firstPaintTheme(): string {
+  return (
+    `<style>${themeCss().replace(/\s+/g, ' ')}</style>\n` +
+    '<script src="/theme.js" vite-ignore></script>'
+  );
 }
 
 export function siteHtml(indexHtml: string): string {
@@ -113,7 +113,7 @@ export function siteHtml(indexHtml: string): string {
     .replace('<!--site:home-->', homeShellHtml(HOME))
     .replace(
       '<!--site:jsonld-->',
-      jsonLdScript(HOME) + '\n' + defaultThemeStyle()
+      jsonLdScript(HOME) + '\n' + firstPaintTheme()
     );
 }
 
@@ -127,6 +127,13 @@ export function countLudoSite(): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler: siteHtml,
+    },
+    // generateBundle does not run in dev, and the home page needs this one.
+    configureServer(server) {
+      server.middlewares.use('/theme.js', (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript');
+        res.end(themeJs());
+      });
     },
     generateBundle() {
       const publicFiles = publicDir ? readdirSync(publicDir) : [];

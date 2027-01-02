@@ -45,8 +45,9 @@ export function buildHome(ctx: HomeContext): HTMLElement {
   const seatList = h('div', { class: 'seat-list' });
   const renderSeats = () => {
     clear(seatList);
+    const names = normalizeNames(seats).map((seat) => seat.name);
     seats.forEach((seat, i) =>
-      seatList.append(seatRow(seat, i, () => renderSeats()))
+      seatList.append(seatRow(seat, names[i]!, () => renderSeats()))
     );
   };
   renderSeats();
@@ -193,7 +194,7 @@ export function buildHome(ctx: HomeContext): HTMLElement {
   );
 }
 
-function seatRow(seat: Seat, index: number, onChange: () => void): HTMLElement {
+function seatRow(seat: Seat, name: string, onChange: () => void): HTMLElement {
   const humanBtn = h(
     'button',
     { class: 'chip' + (seat.isHuman ? ' active' : ''), type: 'button' },
@@ -224,9 +225,7 @@ function seatRow(seat: Seat, index: number, onChange: () => void): HTMLElement {
   }
   diff.onchange = () => (seat.difficulty = diff.value as Difficulty);
 
-  const seatLabel = seat.isHuman
-    ? `${seatHumanName(index)} (${cap(seat.color)})`
-    : `${cap(seat.color)} bot`;
+  const seatLabel = seat.isHuman ? `${name} (${cap(seat.color)})` : name;
 
   return h(
     'div',

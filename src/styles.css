@@ -561,7 +561,7 @@ button {
   stroke-width: 2;
 }
 .die-pip {
-  fill: var(--text);
+  fill: var(--pip);
 }
 .die.rolling {
   animation: die-settle 0.5s var(--ease-out);

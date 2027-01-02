@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { CryptoDie, ScriptedDie } from '../src/engine/rng.ts';
 
 describe('ScriptedDie', () => {
@@ -15,6 +15,31 @@ describe('ScriptedDie', () => {
 });
 
 describe('CryptoDie', () => {
+  function feedBytes(bytes: number[]) {
+    let next = 0;
+    return vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+      (array as unknown as Uint8Array)[0] = bytes[next++]!;
+      return array;
+    });
+  }
+
+  // Taking 252..255 as they come would favor 1 to 4 by under 2%, far too
+  // little for the sampled test below to notice.
+  it('redraws the bytes that would bias the result', () => {
+    const source = feedBytes([252, 253, 254, 255, 0]);
+    expect(new CryptoDie().roll()).toBe(1);
+    expect(source).toHaveBeenCalledTimes(5);
+    source.mockRestore();
+  });
+
+  it('gives every face the same share of the bytes it accepts', () => {
+    const source = feedBytes(Array.from({ length: 252 }, (_, i) => i));
+    const die = new CryptoDie();
+    const counts = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 252; i++) counts[die.roll() - 1]!++;
+    expect(counts).toEqual([42, 42, 42, 42, 42, 42]);
+    source.mockRestore();
+  });
   // Both cases hammer crypto.getRandomValues thousands of times; shared CI
   // runners can be slow enough to brush the default 5s timeout, so these get
   // explicit headroom rather than risking a flaky red build.

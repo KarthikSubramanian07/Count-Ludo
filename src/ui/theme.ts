@@ -30,6 +30,8 @@ const PIECES = {
   '--yellow-soft': '#e3c48c',
   '--blue': '#3d6e9e',
   '--blue-soft': '#a4c0d8',
+  // The die face is light in both registers, so its pips are always dark.
+  '--pip': '#2b2622',
 };
 
 export const THEMES: Theme[] = [

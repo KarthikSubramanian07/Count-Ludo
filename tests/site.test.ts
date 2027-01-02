@@ -130,6 +130,14 @@ describe('homepage HTML without JavaScript', () => {
   it('inlines the default theme so the first paint is styled', () => {
     expect(INDEX_HTML).toMatch(/<style>:root \{ [^}]*--bg: #fdfcfb;/);
   });
+
+  it('paints a saved Midnight theme before the app boots', () => {
+    const head = INDEX_HTML.slice(0, INDEX_HTML.indexOf('</head>'));
+    expect(head).toMatch(
+      /:root\[data-theme='midnight'\] \{ [^}]*--bg: #191510;/
+    );
+    expect(head).toContain('<script src="/theme.js"');
+  });
 });
 
 describe('JSON-LD', () => {
