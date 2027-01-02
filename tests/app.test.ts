@@ -188,3 +188,25 @@ describe('keyboard focus', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe('the setup screen', () => {
+  it.each([
+    ['a bot between two humans', 1],
+    ['a bot in the first seat', 0],
+  ])('names players as the game will: %s', (_, botSeat) => {
+    click('3 players');
+    const choose = (seat: number, label: string) => {
+      const row = document.querySelectorAll('.seat')[seat]!;
+      const options = [...row.querySelectorAll('button')];
+      options.find((b) => b.textContent === label)!.click();
+    };
+    for (const seat of [0, 1, 2]) {
+      choose(seat, seat === botSeat ? 'Bot' : 'Human');
+    }
+    const shown = [...document.querySelectorAll('.seat-name')].map((el) =>
+      el.textContent.replace(/ \(.*\)$/, '')
+    );
+    click('Start game');
+    expect(shown).toEqual(loadSave()!.state.players.map((p) => p.name));
+  });
+});
