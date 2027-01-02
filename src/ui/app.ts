@@ -40,6 +40,8 @@ interface RollLogEntry {
 
 const MOVE_ANIM_MS = 340;
 const BOT_THINK_MS = 480;
+/** How long a roll that cannot be played stays visible. */
+const PASS_HOLD_MS = 600;
 
 export class App {
   private readonly root: HTMLElement;
@@ -475,6 +477,8 @@ export class App {
         ? `${cap(player.color)} rolled a third six and forfeits the turn.`
         : `${cap(player.color)} has no legal move.`
     );
+    await delay(PASS_HOLD_MS);
+    if (gen !== this.generation) return;
     this.busy = false;
     this.beginTurn();
   }

@@ -139,3 +139,18 @@ describe('leaving while something is moving', () => {
     expect(roll().hidden).toBe(false);
   });
 });
+
+describe('a roll with no legal move', () => {
+  it('stays on the die long enough to read', async () => {
+    const pips = () => document.querySelectorAll('.die-pip').length;
+    faces = [4];
+    click('Start game');
+    click('Roll');
+    await wait(ROLL_MS);
+    expect(pips()).toBe(4);
+    await wait(500);
+    expect(pips()).toBe(4);
+    await wait(500);
+    expect(turn()).toContain('Yellow bot');
+  });
+});
