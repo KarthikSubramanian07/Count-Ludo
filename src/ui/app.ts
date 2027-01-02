@@ -58,6 +58,9 @@ export class App {
   // acting, so a timer left over from a previous game can never fire against
   // the game that replaced it.
   private generation = 0;
+  /** The bot's next step: its chosen token, or null when it has to roll. */
+  private botMove: Token | null = null;
+  private botTimer = 0;
 
   // Live references on the game screen, updated in place.
   private turnLabel!: HTMLElement;
@@ -116,6 +119,7 @@ export class App {
 
   private startGame(setup: SetupState): void {
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.prefs = { ...this.prefs, blocking: setup.blocking };
@@ -153,6 +157,7 @@ export class App {
       return this.showHome();
     }
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.game = LudoGame.fromState(saved.state);
@@ -365,9 +370,10 @@ export class App {
     this.pauseBtn.textContent = this.paused ? 'Resume' : 'Pause';
     this.pauseBtn.setAttribute('aria-pressed', this.paused ? 'true' : 'false');
     this.announce(this.paused ? 'Game paused.' : 'Game resumed.');
-    if (!this.paused && this.game && !this.game.current.isHuman && !this.busy) {
-      this.after(BOT_THINK_MS, () => void this.doRoll());
-    }
+    this.updateTurnLabel();
+    this.rollBtn.disabled =
+      this.paused || this.busy || this.game?.state.phase !== 'rolling';
+    if (!this.busy || this.botMove) this.scheduleBot();
   }
 
   private confirmLeave(): void {
@@ -375,6 +381,7 @@ export class App {
     // the generation and clear `busy` so a bot timer scheduled by the game
     // we're leaving can never act on whatever we do next.
     this.generation++;
+    this.botMove = null;
     this.busy = false;
     this.paused = false;
     this.game = null;
@@ -401,12 +408,22 @@ export class App {
     const human = player.isHuman;
     this.renderBoard(human ? game.moves : [], human);
     this.updatePanel();
-    this.rollBtn.disabled = !human;
+    this.rollBtn.disabled = !human || this.paused;
     this.rollBtn.hidden = !human;
+    this.scheduleBot();
+  }
 
-    if (!human && !this.paused) {
-      this.after(BOT_THINK_MS, () => void this.doRoll());
-    }
+  /** (Re)arm the bot's next step. One timer only; a paused game arms none. */
+  private scheduleBot(): void {
+    window.clearTimeout(this.botTimer);
+    if (this.paused || !this.game || this.game.current.isHuman) return;
+    const gen = this.generation;
+    this.botTimer = window.setTimeout(() => {
+      if (gen !== this.generation) return;
+      const token = this.botMove;
+      this.botMove = null;
+      void (token ? this.doMove(token) : this.doRoll());
+    }, BOT_THINK_MS);
   }
 
   private onRollClick(): void {
@@ -441,9 +458,8 @@ export class App {
         }
       } else {
         const move = chooseMove(game.state, result.moves, player.difficulty);
-        this.after(BOT_THINK_MS, () => {
-          if (!this.paused) void this.doMove(move.token);
-        });
+        this.botMove = move.token;
+        this.scheduleBot();
       }
       return;
     }
@@ -535,8 +551,14 @@ export class App {
   }
 
   private updatePanel(): void {
+    if (!this.game) return;
+    this.die.show(this.game.state.die);
+    this.announce(this.updateTurnLabel());
+  }
+
+  private updateTurnLabel(): string {
     const game = this.game;
-    if (!game) return;
+    if (!game) return '';
     const player = game.current;
     const turnText = player.isHuman
       ? player.name === 'You'
@@ -554,8 +576,7 @@ export class App {
       }),
       h('span', {}, `${turnText} · ${cap(player.color)}`)
     );
-    this.die.show(game.state.die);
-    this.announce(turnText);
+    return turnText;
   }
 
   private flash(text: string): void {

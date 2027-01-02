@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+// Drives the real App through a DOM with a fake clock and a fixed die: the
+// bugs these cover live in the timing between the engine and the screen.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { App } from '../src/ui/app.ts';
+import { loadSave } from '../src/ui/storage.ts';
+
+const ROLL_MS = 440;
+const BOT_MS = 480;
+const MOVE_MS = 340;
+
+/** Faces the die shows next; a 1 (no move from base) once they run out. */
+let faces: number[] = [];
+
+function buttons(label: string): HTMLButtonElement[] {
+  return [...document.querySelectorAll('button')].filter(
+    (b) => b.textContent === label || b.getAttribute('aria-label') === label
+  );
+}
+
+function click(label: string, nth = 0): void {
+  const btn = buttons(label)[nth];
+  if (!btn) throw new Error(`No "${label}" button ${nth}`);
+  btn.click();
+}
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const roll = () => buttons('Roll')[0]!;
+const logRows = () => document.querySelectorAll('.log-list li').length;
+const turn = () => document.querySelector('.turn-label')!.textContent;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  faces = [];
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+    (array as unknown as Uint8Array)[0] = (faces.shift() ?? 1) - 1;
+    return array;
+  });
+  localStorage.clear();
+  document.body.innerHTML = '<div id="app"></div>';
+  new App(document.querySelector<HTMLElement>('#app')!).start();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('pausing', () => {
+  it('plays the move a bot had already chosen once resumed', async () => {
+    faces = [6];
+    click('Bot', 0);
+    click('Start game');
+    await wait(BOT_MS + ROLL_MS);
+    expect(logRows()).toBe(1);
+
+    click('Pause');
+    await wait(5000);
+    expect(loadSave()!.state.phase).toBe('awaiting-move');
+    expect(turn()).toContain('paused');
+
+    click('Resume');
+    expect(turn()).toContain('thinking');
+    await wait(BOT_MS + MOVE_MS);
+    const red = loadSave()!.state.players[0]!;
+    expect(red.tokens.filter((t) => t.state !== 'base')).toHaveLength(1);
+    await wait(BOT_MS + ROLL_MS);
+    expect(logRows()).toBe(2);
+  });
+
+  it('holds a bot that is paused while its die is rolling', async () => {
+    faces = [6];
+    click('Bot', 0);
+    click('Start game');
+    await wait(BOT_MS + ROLL_MS / 2);
+    click('Pause');
+    await wait(5000);
+    expect(loadSave()!.state.phase).toBe('awaiting-move');
+    click('Resume');
+    await wait(BOT_MS + MOVE_MS);
+    expect(loadSave()!.state.phase).toBe('rolling');
+  });
+
+  it('disables Roll until the game resumes', () => {
+    click('Start game');
+    click('Pause');
+    expect(roll().disabled).toBe(true);
+    click('Resume');
+    expect(roll().disabled).toBe(false);
+  });
+
+  it('does not re-enable Roll in the middle of a roll', async () => {
+    click('Start game');
+    click('Roll');
+    await wait(ROLL_MS / 2);
+    click('Pause');
+    click('Resume');
+    expect(roll().disabled).toBe(true);
+  });
+});
