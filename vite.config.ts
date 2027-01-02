@@ -40,7 +40,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['404.html'],
+        globIgnores: ['404.html', 'og-image.*'],
         // Only the game itself falls back to the cached shell offline. The
         // information pages are precached under their own URLs, and unknown
         // paths must reach the network so they get a real 404.
