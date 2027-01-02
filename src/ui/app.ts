@@ -412,7 +412,18 @@ export class App {
     this.updatePanel();
     this.rollBtn.disabled = !human || this.paused;
     this.rollBtn.hidden = !human;
+    this.restoreFocus();
     this.scheduleBot();
+  }
+
+  /**
+   * Hiding Roll on a bot's turn drops keyboard focus to the page, so hand it
+   * back. Only once play has started, and only if nothing else took it.
+   */
+  private restoreFocus(): void {
+    if (this.rollLog.length === 0 || this.rollBtn.hidden) return;
+    if (document.activeElement !== document.body) return;
+    if (this.fairnessPanel.hidden) this.rollBtn.focus({ preventScroll: true });
   }
 
   /** (Re)arm the bot's next step. One timer only; a paused game arms none. */

@@ -154,3 +154,37 @@ describe('a roll with no legal move', () => {
     expect(turn()).toContain('Yellow bot');
   });
 });
+
+describe('keyboard focus', () => {
+  async function playUntilMyTurn(): Promise<void> {
+    click('Roll');
+    // Browsers drop focus from a button once it is disabled or hidden.
+    roll().blur();
+    await wait(ROLL_MS);
+    for (let i = 0; i < 50 && roll().hidden === false; i++) await wait(100);
+    for (let i = 0; i < 50 && roll().hidden; i++) await wait(100);
+    expect(roll().disabled).toBe(false);
+  }
+
+  it('returns to Roll when the turn comes back', async () => {
+    click('Start game');
+    expect(document.activeElement).toBe(document.body);
+    await playUntilMyTurn();
+    expect(document.activeElement).toBe(roll());
+  });
+
+  it('is left alone when the player has moved it elsewhere', async () => {
+    click('Start game');
+    buttons('Toggle sound')[0]!.focus();
+    await playUntilMyTurn();
+    expect(document.activeElement).toBe(buttons('Toggle sound')[0]);
+  });
+
+  it('does not slip behind the open roll log', async () => {
+    click('Start game');
+    click('Fairness and roll log');
+    buttons('Close roll log')[0]!.blur();
+    await playUntilMyTurn();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
